@@ -116,6 +116,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--prima
 .field-error { color: var(--danger); font-size: 12.5px; }
 .alert { padding: 10px 12px; border-radius: 6px; }
 .alert-error { background: var(--error-bg); color: var(--danger-hover); }
+.alert-actions { margin-top: 8px; }
 
 /* Toasts */
 .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 20; }

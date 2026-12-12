@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ApiError } from '../api/client';
+import { api, ApiError } from '../api/client';
 import type { Employee, EmployeeInput, FieldErrors } from '../types';
 import { validateEmployee } from '../validation';
 import { Modal } from './Modal';
@@ -23,8 +23,8 @@ const EMPTY: EmployeeInput = {
 };
 
 function toInput(e: Employee): EmployeeInput {
-  const { employeeId, firstName, lastName, email, department, dateOfJoining, status } = e;
-  return { employeeId, firstName, lastName, email, department, dateOfJoining, status };
+  const { employeeId, firstName, lastName, email, department, dateOfJoining, status, version } = e;
+  return { employeeId, firstName, lastName, email, department, dateOfJoining, status, version };
 }
 
 export function EmployeeForm({ employee, departments, onSave, onClose }: Props) {
@@ -32,6 +32,8 @@ export function EmployeeForm({ employee, departments, onSave, onClose }: Props) 
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Set when the server says someone else saved this employee after the form was opened.
+  const [stale, setStale] = useState(false);
 
   const set = <K extends keyof EmployeeInput>(field: K, value: EmployeeInput[K]) => {
     setValues((v) => ({ ...v, [field]: value }));
@@ -57,9 +59,27 @@ export function EmployeeForm({ employee, departments, onSave, onClose }: Props) 
         // Server-side errors (e.g. "Email is already in use") land on the matching field.
         setErrors(err.fieldErrors);
         setFormError(err.message);
+        setStale(err.code === 'STALE_VERSION');
       } else {
         setFormError('Something went wrong. Please try again.');
       }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** Replaces the form with the latest saved copy, discarding this user's unsaved edits. */
+  const loadLatest = async () => {
+    if (!employee) return;
+    setSaving(true);
+    try {
+      const latest = await api.getEmployee(employee.id);
+      setValues(toInput(latest));
+      setErrors({});
+      setFormError(null);
+      setStale(false);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Could not load the latest details.');
     } finally {
       setSaving(false);
     }
@@ -88,6 +108,13 @@ export function EmployeeForm({ employee, departments, onSave, onClose }: Props) 
           {formError && (
             <div className="alert alert-error" role="alert">
               {formError}
+              {stale && (
+                <div className="alert-actions">
+                  <button type="button" className="button" onClick={loadLatest} disabled={saving}>
+                    Load latest details
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

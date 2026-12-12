@@ -39,7 +39,10 @@ public record EmployeeRequest(
         LocalDate dateOfJoining,
 
         @NotNull(message = "Status is required")
-        EmployeeStatus status
+        EmployeeStatus status,
+
+        /** The version the client loaded. Ignored on create, required on update. */
+        Long version
 ) {
 
     /** Trim surrounding whitespace before validation, so " a@b.com " is accepted as "a@b.com". */

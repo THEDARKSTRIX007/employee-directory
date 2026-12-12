@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -60,7 +61,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateValueException.class)
     ResponseEntity<ApiError> handleDuplicate(DuplicateValueException ex) {
-        return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getFieldErrors());
+        return build(HttpStatus.CONFLICT, "DUPLICATE_VALUE", ex.getMessage(), ex.getFieldErrors());
+    }
+
+    @ExceptionHandler(StaleUpdateException.class)
+    ResponseEntity<ApiError> handleStale(StaleUpdateException ex) {
+        return build(HttpStatus.CONFLICT, "STALE_VERSION", ex.getMessage(), Map.of());
+    }
+
+    /** Two updates to the same row committed at the same moment; Hibernate's @Version caught it. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    ResponseEntity<ApiError> handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
+        return handleStale(new StaleUpdateException());
     }
 
     /**
@@ -76,7 +88,7 @@ public class GlobalExceptionHandler {
         } else if (detail.contains("uk_employee_employee_id")) {
             fieldErrors.put("employeeId", "Employee ID is already in use");
         }
-        return build(HttpStatus.CONFLICT, "Some values are already in use", fieldErrors);
+        return build(HttpStatus.CONFLICT, "DUPLICATE_VALUE", "Some values are already in use", fieldErrors);
     }
 
     @ExceptionHandler(NotFoundException.class)
@@ -96,7 +108,12 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, Map<String, String> fieldErrors) {
+        return build(status, null, message, fieldErrors);
+    }
+
+    private ResponseEntity<ApiError> build(HttpStatus status, String code, String message,
+                                           Map<String, String> fieldErrors) {
         return ResponseEntity.status(status).body(
-                new ApiError(status.value(), status.getReasonPhrase(), message, fieldErrors, Instant.now()));
+                new ApiError(status.value(), status.getReasonPhrase(), code, message, fieldErrors, Instant.now()));
     }
 }

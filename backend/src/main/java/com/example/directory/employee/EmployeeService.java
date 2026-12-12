@@ -3,6 +3,7 @@ package com.example.directory.employee;
 import com.example.directory.common.DuplicateValueException;
 import com.example.directory.common.InvalidValueException;
 import com.example.directory.common.NotFoundException;
+import com.example.directory.common.StaleUpdateException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -50,6 +51,7 @@ public class EmployeeService {
     @Transactional
     public EmployeeResponse update(Long id, EmployeeRequest request) {
         Employee employee = find(id);
+        checkVersion(employee, request.version());
         apply(employee, request);
         checkUnique(employee, id);
         return EmployeeResponse.from(repository.saveAndFlush(employee));
@@ -61,6 +63,20 @@ public class EmployeeService {
         Employee employee = find(id);
         employee.setStatus(EmployeeStatus.INACTIVE);
         return EmployeeResponse.from(repository.saveAndFlush(employee));
+    }
+
+    /**
+     * Rejects an update made from an out-of-date copy. This catches the common case (someone
+     * saved while the form was open). Two saves at the exact same moment are caught by
+     * Hibernate's @Version check instead, which the exception handler maps to the same 409.
+     */
+    private void checkVersion(Employee employee, Long clientVersion) {
+        if (clientVersion == null) {
+            throw new InvalidValueException("version", "Version is required when updating an employee");
+        }
+        if (!clientVersion.equals(employee.getVersion())) {
+            throw new StaleUpdateException();
+        }
     }
 
     private Employee find(Long id) {

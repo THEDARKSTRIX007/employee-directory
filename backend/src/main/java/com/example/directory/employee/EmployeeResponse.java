@@ -11,7 +11,8 @@ public record EmployeeResponse(
         String email,
         String department,
         LocalDate dateOfJoining,
-        EmployeeStatus status
+        EmployeeStatus status,
+        Long version
 ) {
 
     static EmployeeResponse from(Employee e) {
@@ -24,7 +25,8 @@ public record EmployeeResponse(
                 e.getEmail(),
                 e.getDepartment(),
                 e.getDateOfJoining(),
-                e.getStatus()
+                e.getStatus(),
+                e.getVersion()
         );
     }
 }

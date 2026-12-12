@@ -107,6 +107,7 @@ class EmployeeApiTest {
 
             postEmployee(body)
                     .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("DUPLICATE_VALUE"))
                     .andExpect(jsonPath("$.fieldErrors.employeeId").value("Employee ID EMP001 is already in use"));
         }
 
@@ -198,6 +199,7 @@ class EmployeeApiTest {
             body.put("employeeId", "EMP001");
             body.put("email", "aarav.sharma@example.com");
             body.put("department", "Operations");
+            body.put("version", 0);
 
             putEmployee(id, body)
                     .andExpect(status().isOk())
@@ -211,6 +213,7 @@ class EmployeeApiTest {
             var body = validEmployee();
             body.put("employeeId", "EMP001");
             body.put("email", "diya.patel@example.com"); // belongs to EMP002
+            body.put("version", 0);
 
             putEmployee(id, body)
                     .andExpect(status().isConflict())
@@ -219,9 +222,61 @@ class EmployeeApiTest {
 
         @Test
         void returns404ForUnknownEmployee() throws Exception {
-            putEmployee(999_999, validEmployee())
+            var body = validEmployee();
+            body.put("version", 0);
+            putEmployee(999_999, body)
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("Employee 999999 was not found"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Concurrent edits (optimistic locking)")
+    class ConcurrentEdits {
+
+        private Map<String, Object> editOf(String employeeId, String email, Object version) {
+            var body = validEmployee();
+            body.put("employeeId", employeeId);
+            body.put("email", email);
+            body.put("version", version);
+            return body;
+        }
+
+        @Test
+        void eachSaveIncrementsTheVersion() throws Exception {
+            long id = idOf("EMP001");
+            putEmployee(id, editOf("EMP001", "aarav.sharma@example.com", 0))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.version").value(1));
+        }
+
+        @Test
+        void saveFromAnOutdatedCopyIsRejected() throws Exception {
+            long id = idOf("EMP001");
+            // First person saves: version 0 -> 1.
+            putEmployee(id, editOf("EMP001", "aarav.sharma@example.com", 0)).andExpect(status().isOk());
+
+            // Second person still has the form open at version 0.
+            putEmployee(id, editOf("EMP001", "aarav.sharma@example.com", 0))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("STALE_VERSION"));
+        }
+
+        @Test
+        void updateWithoutVersionIsRejected() throws Exception {
+            long id = idOf("EMP001");
+            putEmployee(id, editOf("EMP001", "aarav.sharma@example.com", null))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.version").exists());
+        }
+
+        @Test
+        void createIgnoresVersion() throws Exception {
+            var body = validEmployee();
+            body.put("version", 42);
+            postEmployee(body)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.version").value(0));
         }
     }
 

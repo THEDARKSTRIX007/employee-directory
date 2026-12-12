@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly fieldErrors: FieldErrors = {},
+    /** Machine-readable reason, e.g. 'STALE_VERSION' or 'DUPLICATE_VALUE'. */
+    public readonly code?: string,
   ) {
     super(message);
   }
@@ -30,6 +32,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       response.status,
       body?.message ?? `Request failed (${response.status})`,
       body?.fieldErrors ?? {},
+      body?.code,
     );
   }
   return response.json() as Promise<T>;
@@ -43,6 +46,10 @@ export const api = {
     if (filters.status) params.set('status', filters.status);
     const query = params.toString();
     return request(`/api/employees${query ? `?${query}` : ''}`, { signal });
+  },
+
+  getEmployee(id: number): Promise<Employee> {
+    return request(`/api/employees/${id}`);
   },
 
   listDepartments(): Promise<string[]> {
