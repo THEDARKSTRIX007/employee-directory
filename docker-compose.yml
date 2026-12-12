@@ -1,0 +1,44 @@
+# One command runs everything:  docker compose up --build
+#   App:  http://localhost:3000
+#   API:  http://localhost:8080/api/employees
+#
+# The database password below is a local-only development value. The database port is
+# not published to the host, so only the backend container can reach it. Override it by
+# creating a .env file (see .env.example).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: employee_directory
+      POSTGRES_USER: ${DB_USERNAME:-directory}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-localdev}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d employee_directory"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/employee_directory
+      DB_USERNAME: ${DB_USERNAME:-directory}
+      DB_PASSWORD: ${DB_PASSWORD:-localdev}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  db-data:
